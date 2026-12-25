@@ -71,6 +71,20 @@
       <button class="btn" id="magicBtn">Email me a sign-in link</button>
     </div>
     <div class="msg" id="loginMsg"></div>
+    <button class="btn small" id="forgotBtn" style="margin-top:6px">Set / reset password by email</button>
+  </section>
+
+  <section id="passwordView" class="card login hidden">
+    <h2 style="margin:0 0 4px">Set your admin password</h2>
+    <div style="color:var(--muted);font-size:14px">Choose a strong password for the TRAIVORA admin dashboard.</div>
+    <label>New password</label>
+    <input id="newPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+    <label>Confirm password</label>
+    <input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Type it again">
+    <div class="row" style="margin-top:18px">
+      <button class="btn gold" id="setPasswordBtn">Save password & open dashboard</button>
+    </div>
+    <div class="msg" id="passwordMsg"></div>
   </section>
 
   <main id="appView" class="hidden">
@@ -130,13 +144,20 @@ function fmtDate(s){if(!s)return"";const d=new Date(s);return d.toLocaleString("
 
 async function init(){
   if(demo){showApp();leads=DEMO;render();return}
+  const hash=new URLSearchParams(location.hash.replace(/^#/,""));
+  const type=hash.get("type");
+  if(type==="invite"||type==="recovery"||type==="signup"){
+    $("loginView").classList.add("hidden");
+    $("passwordView").classList.remove("hidden");
+    return;
+  }
   const {data:{session}} = await sb.auth.getSession();
   if(session && session.user.email===ADMIN_EMAIL){showApp();loadLeads();subscribe()}
   sb.auth.onAuthStateChange((_e,session)=>{
     if(session && session.user.email===ADMIN_EMAIL){showApp();loadLeads();subscribe()}
   });
 }
-function showApp(){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("refreshBtn").classList.remove("hidden");$("logoutBtn").classList.remove("hidden")}
+function showApp(){$("loginView").classList.add("hidden");$("passwordView").classList.add("hidden");$("appView").classList.remove("hidden");$("refreshBtn").classList.remove("hidden");$("logoutBtn").classList.remove("hidden")}
 
 $("loginBtn").onclick = async ()=>{
   $("loginMsg").textContent="Signing in...";
@@ -150,6 +171,23 @@ $("magicBtn").onclick = async ()=>{
   if(email!==ADMIN_EMAIL){$("loginMsg").textContent="Use the admin email address.";return}
   const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split("#")[0],shouldCreateUser:true}});
   $("loginMsg").textContent=error?error.message:"Sign-in link sent. Check your email inbox.";
+};
+$("forgotBtn").onclick=async()=>{
+  const email=$("email").value.trim();
+  if(email!==ADMIN_EMAIL){$("loginMsg").textContent="Use the admin email address.";return}
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});
+  $("loginMsg").textContent=error?error.message:"Password set/reset link sent. Check your email inbox.";
+};
+$("setPasswordBtn").onclick=async()=>{
+  const pw=$("newPassword").value;
+  if(pw.length<8){$("passwordMsg").textContent="Password must be at least 8 characters.";return}
+  if(pw!==$("confirmPassword").value){$("passwordMsg").textContent="Passwords do not match.";return}
+  $("passwordMsg").textContent="Saving...";
+  const {data,error}=await sb.auth.updateUser({password:pw});
+  if(error){$("passwordMsg").textContent=error.message;return}
+  history.replaceState(null,"",location.pathname);
+  if(data.user && data.user.email===ADMIN_EMAIL){showApp();loadLeads();subscribe()}
+  else{$("passwordMsg").textContent="Password saved. Please sign in."}
 };
 $("logoutBtn").onclick=async()=>{await sb.auth.signOut();location.reload()};
 $("refreshBtn").onclick=()=>loadLeads();
