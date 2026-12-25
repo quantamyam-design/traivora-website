@@ -46,6 +46,12 @@
   .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:16px 0;font-size:14px}
   .kv dt{color:var(--muted)} .kv dd{margin:0;word-break:break-word}
   .hidden{display:none!important}
+  .tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+  .tab{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:8px 16px;cursor:pointer}
+  .tab.active{background:var(--gold);color:#14100a;border-color:var(--gold);font-weight:700}
+  .bar{height:10px;background:#0d1219;border-radius:999px;overflow:hidden;margin:6px 0 12px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+  h3{margin:4px 0 12px} .money{color:var(--gold2);font-weight:700}
   @media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.toolbar{grid-template-columns:1fr 1fr}.kv{grid-template-columns:110px 1fr}}
 </style>
 </head>
@@ -94,6 +100,14 @@
       <div class="stat"><b id="stToday">0</b><span>Today</span></div>
       <div class="stat"><b id="stCorp">0</b><span>Corporate</span></div>
     </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="leads">Leads</button>
+      <button class="tab" data-tab="trips">Aaj ki Trips</button>
+      <button class="tab" data-tab="payments">Payments</button>
+      <button class="tab" data-tab="reports">Reports</button>
+      <button class="btn gold" id="addLeadBtn" style="margin-left:auto">+ Manual lead</button>
+    </div>
+    <div id="tab-leads">
     <div class="toolbar">
       <input id="search" placeholder="Search name, phone, reference, pickup...">
       <select id="statusFilter">
@@ -106,6 +120,10 @@
       <button class="btn" id="exportBtn">Export CSV</button>
     </div>
     <div id="leads"></div>
+    </div>
+    <div id="tab-trips" class="hidden"><div id="trips"></div></div>
+    <div id="tab-payments" class="hidden"><div id="payments"></div></div>
+    <div id="tab-reports" class="hidden"><div id="reports"></div></div>
   </main>
 </div>
 
@@ -115,14 +133,46 @@
   <dl class="kv" id="dBody"></dl>
   <label>Status</label>
   <select id="dStatus"><option>new</option><option>contacted</option><option>quoted</option><option>confirmed</option><option>completed</option><option>lost</option><option>spam</option></select>
+  <div class="row">
+    <div><label>Quote amount (₹)</label><input id="dQuote" type="number" min="0" placeholder="e.g. 2500"></div>
+    <div><label>Advance received (₹)</label><input id="dAdvance" type="number" min="0" placeholder="0"></div>
+  </div>
+  <div class="row">
+    <div><label>Payment status</label><select id="dPayStatus"><option value="pending">Pending</option><option value="advance_paid">Advance paid</option><option value="paid">Paid</option><option value="refunded">Refunded</option></select></div>
+    <div><label>Payment mode</label><select id="dPayMode"><option value="">—</option><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Card</option></select></div>
+  </div>
+  <div class="row">
+    <div><label>Driver name</label><input id="dDriver" placeholder="Driver name"></div>
+    <div><label>Driver phone</label><input id="dDriverPhone" placeholder="+91..."></div>
+    <div><label>Vehicle number</label><input id="dVehicleNo" placeholder="DL 1R XXXX"></div>
+  </div>
   <label>Internal notes</label>
   <textarea id="dNotes" rows="3" placeholder="Quote given, driver assigned, follow-up..."></textarea>
   <div class="actions">
     <a class="btn small" id="dCall">Call</a>
     <a class="btn small" id="dWhats" target="_blank" rel="noopener">WhatsApp</a>
     <button class="btn gold small" id="dSave">Save changes</button>
+    <button class="btn small" id="dQuoteWa">Quote WhatsApp</button>
+    <button class="btn small" id="dDriverWa">Driver details WhatsApp</button>
+    <button class="btn small" id="dInvoice">Invoice</button>
   </div>
   <div class="msg" id="dMsg"></div>
+</dialog>
+
+<dialog id="addLead">
+  <h3>Add manual lead</h3>
+  <div class="row"><div><label>Name</label><input id="aName"></div><div><label>Phone</label><input id="aPhone" placeholder="+91..."></div></div>
+  <div class="row">
+    <div><label>Type</label><select id="aType"><option value="ride">Ride</option><option value="corporate">Corporate</option></select></div>
+    <div><label>Source</label><select id="aSource"><option>phone</option><option>whatsapp</option><option>walk-in</option><option>referral</option></select></div>
+    <div><label>Service</label><input id="aService" placeholder="Airport Transfer"></div>
+  </div>
+  <div class="row"><div><label>Pickup</label><input id="aPickup"></div><div><label>Destination</label><input id="aDest"></div></div>
+  <div class="row"><div><label>Travel date</label><input id="aDate" type="date"></div><div><label>Time</label><input id="aTime" type="time"></div><div><label>Vehicle</label><input id="aVehicle" placeholder="Sedan"></div></div>
+  <label>Message / notes</label><textarea id="aMsg" rows="2"></textarea>
+  <div class="actions"><button class="btn gold small" id="aSave">Add lead</button>
+  <button class="btn small" onclick="document.getElementById('addLead').close()">Cancel</button></div>
+  <div class="msg" id="aMsgOut"></div>
 </dialog>
 
 <script>
@@ -135,11 +185,13 @@ const demo = new URLSearchParams(location.search).has("demo");
 let leads = [], current = null;
 
 const DEMO = [
- {id:"1",reference:"TRV-2026-0001",type:"ride",service:"Airport Transfer",name:"Demo Customer",phone:"+919999999999",email:"demo@example.com",pickup:"IGI Airport T3",destination:"Sector 62, Noida",travel_date:"2026-12-26",travel_time:"10:30",passengers:2,vehicle:"Sedan",status:"new",created_at:new Date().toISOString(),message:"Flight lands at 10 AM."},
+ {id:"1",reference:"TRV-2026-0001",type:"ride",service:"Airport Transfer",name:"Demo Customer",phone:"+919999999999",email:"demo@example.com",pickup:"IGI Airport T3",destination:"Sector 62, Noida",travel_date:"2026-12-26",travel_time:"10:30",passengers:2,vehicle:"Sedan",status:"confirmed",quote_amount:2500,advance_amount:500,payment_status:"advance_paid",driver_name:"Demo Driver",driver_phone:"+917777777777",vehicle_number:"DL 1R 1234",created_at:new Date().toISOString(),message:"Flight lands at 10 AM."},
  {id:"2",reference:"TRV-2026-0002",type:"corporate",service:"Employee Transport",name:"Demo Manager",phone:"+918888888888",company:"Demo Technologies",headcount:"40 employees",locations:"Gurugram to Noida",status:"quoted",created_at:new Date().toISOString(),message:"Monthly contract enquiry."}
 ];
 
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+const balance=l=>Math.max(0,Number(l.quote_amount||0)-Number(l.advance_amount||0));
 function fmtDate(s){if(!s)return"";const d=new Date(s);return d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}
 
 async function init(){
@@ -237,13 +289,26 @@ window.openLead=id=>{
    ["Message",current.message],["Source page",current.source_page],["Received",fmtDate(current.created_at)]];
   $("dBody").innerHTML=rows.filter(r=>r[1]).map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("");
   $("dStatus").value=current.status;$("dNotes").value=current.internal_notes||"";$("dMsg").textContent="";
+  $("dQuote").value=current.quote_amount||"";$("dAdvance").value=current.advance_amount||0;
+  $("dPayStatus").value=current.payment_status||"pending";$("dPayMode").value=current.payment_mode||"";
+  $("dDriver").value=current.driver_name||"";$("dDriverPhone").value=current.driver_phone||"";
+  $("dVehicleNo").value=current.vehicle_number||"";
   $("dCall").href="tel:"+current.phone;
   $("dWhats").href=`https://wa.me/${String(current.phone).replace(/\D/g,"")}?text=${encodeURIComponent("Hello "+current.name+", this is TRAIVORA regarding your enquiry "+current.reference+".")}`;
   $("detail").showModal();
 };
 $("dSave").onclick=async()=>{
   if(demo){$("dMsg").textContent="Demo mode: changes are not saved.";return}
-  const {error}=await sb.from("leads").update({status:$("dStatus").value,internal_notes:$("dNotes").value}).eq("id",current.id);
+  const patch={status:$("dStatus").value,internal_notes:$("dNotes").value,
+    quote_amount:$("dQuote").value?Number($("dQuote").value):null,
+    advance_amount:Number($("dAdvance").value||0),
+    payment_status:$("dPayStatus").value,payment_mode:$("dPayMode").value||null,
+    driver_name:$("dDriver").value||null,driver_phone:$("dDriverPhone").value||null,
+    vehicle_number:$("dVehicleNo").value||null};
+  if(patch.status==="quoted"&&!current.quoted_at)patch.quoted_at=new Date().toISOString();
+  if(patch.status==="confirmed"&&!current.confirmed_at)patch.confirmed_at=new Date().toISOString();
+  const {error}=await sb.from("leads").update(patch).eq("id",current.id);
+  if(!error)Object.assign(current,patch);
   $("dMsg").textContent=error?error.message:"Saved.";
   if(!error)loadLeads();
 };
@@ -252,6 +317,89 @@ $("exportBtn").onclick=()=>{
   const csv=[cols.join(",")].concat(leads.map(l=>cols.map(c=>`"${String(l[c]??"").replace(/"/g,'""')}"`).join(","))).join("\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="traivora-leads.csv";a.click();
 };
+
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));t.classList.add("active");
+  ["leads","trips","payments","reports"].forEach(k=>$("tab-"+k).classList.toggle("hidden",k!==t.dataset.tab));
+  renderPanels();
+});
+function leadCard(l,extra=""){
+  return `<article class="lead" onclick="openLead('${l.id}')">
+   <div class="lead-top"><div><span class="ref">${esc(l.reference)}</span> <span class="pill">${esc(l.type)}</span>
+   <div class="name">${esc(l.name)}</div></div><span class="pill ${esc(l.status)}">${esc(l.status)}</span></div>
+   <div class="meta">${esc(l.service||"")}${l.pickup?` · ${esc(l.pickup)} → ${esc(l.destination||"")}`:""}${l.travel_date?` · ${esc(l.travel_date)} ${esc(l.travel_time||"")}`:""}<br>${esc(l.phone)}${extra}</div></article>`;
+}
+function renderPanels(){
+  const iso=d=>d.toISOString().slice(0,10);
+  const today=iso(new Date()),tom=iso(new Date(Date.now()+864e5));
+  const trips=leads.filter(l=>["confirmed","completed"].includes(l.status)&&[today,tom].includes(l.travel_date))
+    .sort((a,b)=>(a.travel_date+a.travel_time).localeCompare(b.travel_date+b.travel_time));
+  $("trips").innerHTML=trips.length?trips.map(l=>leadCard(l,
+    `<br>${l.travel_date===today?"<b>Today</b>":"Tomorrow"} ${esc(l.travel_time||"")} · Driver: ${esc(l.driver_name||"not assigned")} ${esc(l.vehicle_number||"")} · Balance: <span class="money">${inr(balance(l))}</span>`)).join("")
+    :`<div class="card empty">Aaj aur kal ki koi confirmed trip nahi hai.</div>`;
+  const pend=leads.filter(l=>Number(l.quote_amount)>0&&balance(l)>0&&!["lost","spam"].includes(l.status));
+  const totalPend=pend.reduce((a,l)=>a+balance(l),0);
+  $("payments").innerHTML=`<div class="card" style="margin-bottom:12px"><h3>Pending balance: <span class="money">${inr(totalPend)}</span></h3>
+    <div class="meta">${pend.length} booking(s) se paisa lena baaki hai.</div></div>`+
+    (pend.length?pend.map(l=>leadCard(l,`<br>Quote ${inr(l.quote_amount)} · Advance ${inr(l.advance_amount)} · <b>Balance ${inr(balance(l))}</b> · ${esc(l.payment_status)}`)).join("")
+    :`<div class="card empty">Koi pending payment nahi. Sab clear hai.</div>`);
+  const now=new Date(),mk=now.toISOString().slice(0,7);
+  const month=leads.filter(l=>(l.created_at||"").startsWith(mk));
+  const revenue=month.filter(l=>["confirmed","completed"].includes(l.status)).reduce((a,l)=>a+Number(l.quote_amount||0),0);
+  const collected=month.reduce((a,l)=>a+Number(l.advance_amount||0),0);
+  const byService={};month.forEach(l=>{const k=l.service||"Other";byService[k]=(byService[k]||0)+1});
+  const max=Math.max(1,...Object.values(byService));
+  const conv=month.length?Math.round(month.filter(l=>["confirmed","completed"].includes(l.status)).length/month.length*100):0;
+  $("reports").innerHTML=`<div class="stats">
+    <div class="stat"><b>${inr(revenue)}</b><span>Is mahine ki booking value</span></div>
+    <div class="stat"><b>${inr(collected)}</b><span>Collected (advance)</span></div>
+    <div class="stat"><b>${month.length}</b><span>Is mahine ki leads</span></div>
+    <div class="stat"><b>${conv}%</b><span>Conversion</span></div></div>
+   <div class="card"><h3>Service-wise leads (is mahine)</h3>
+   ${Object.entries(byService).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="meta">${esc(k)} — ${v}</div><div class="bar"><i style="width:${v/max*100}%"></i></div>`).join("")||'<div class="meta">Abhi data nahi hai.</div>'}</div>`;
+}
+const _render=render;render=function(){_render();renderPanels()};
+
+$("addLeadBtn").onclick=()=>$("addLead").showModal();
+$("aSave").onclick=async()=>{
+  if(demo){$("aMsgOut").textContent="Demo mode.";return}
+  if(!$("aName").value.trim()||!$("aPhone").value.trim()){$("aMsgOut").textContent="Name aur phone zaroori hai.";return}
+  const row={name:$("aName").value.trim(),phone:$("aPhone").value.trim(),type:$("aType").value,
+    source:$("aSource").value,service:$("aService").value||null,pickup:$("aPickup").value||null,
+    destination:$("aDest").value||null,travel_date:$("aDate").value||null,travel_time:$("aTime").value||null,
+    vehicle:$("aVehicle").value||null,message:$("aMsg").value||null,source_page:"admin-manual"};
+  const {error}=await sb.from("leads").insert(row);
+  if(error){$("aMsgOut").textContent=error.message;return}
+  $("addLead").close();loadLeads();
+};
+function waLink(l,text){return `https://wa.me/${String(l.phone).replace(/\D/g,"")}?text=${encodeURIComponent(text)}`}
+$("dQuoteWa").onclick=()=>{
+  const amt=$("dQuote").value;if(!amt){$("dMsg").textContent="Pehle quote amount daalo.";return}
+  const l=current;
+  const text=`Hello ${l.name}, this is TRAIVORA.\n\nYour quote for ${l.service||"your trip"}${l.pickup?` (${l.pickup} to ${l.destination||""})`:""}${l.travel_date?` on ${l.travel_date}${l.travel_time?" at "+l.travel_time:""}`:""} is ${inr(amt)}.\n\nReference: ${l.reference}\nTo confirm, please reply to this message.`;
+  window.open(waLink(l,text),"_blank");
+};
+$("dDriverWa").onclick=()=>{
+  const l=current;
+  if(!$("dDriver").value){$("dMsg").textContent="Pehle driver assign karo.";return}
+  const text=`Hello ${l.name}, your TRAIVORA booking ${l.reference} is confirmed.\n\nDriver: ${$("dDriver").value}\nDriver phone: ${$("dDriverPhone").value}\nVehicle: ${l.vehicle||""} ${$("dVehicleNo").value}\nPickup: ${l.pickup||""}${l.travel_date?`\nDate: ${l.travel_date} ${l.travel_time||""}`:""}\n\nHave a safe trip!`;
+  window.open(waLink(l,text),"_blank");
+};
+$("dInvoice").onclick=()=>{
+  const l=current,amt=Number($("dQuote").value||l.quote_amount||0),adv=Number($("dAdvance").value||0);
+  const w=window.open("","_blank");
+  w.document.write(`<html><head><title>Invoice ${l.reference}</title><style>body{font-family:Arial,sans-serif;padding:40px;color:#111}h1{letter-spacing:.3em}table{width:100%;border-collapse:collapse;margin-top:20px}td{padding:10px;border-bottom:1px solid #ddd}.r{text-align:right}</style></head><body>
+  <h1>TRAIVORA</h1><p>Travel & Mobility Solutions, Delhi NCR<br>Phone/WhatsApp: +91 77530 39838</p>
+  <h2>Invoice</h2><p>Invoice no: INV-${l.reference.replace("TRV-","")}<br>Date: ${new Date().toLocaleDateString("en-IN")}<br>Booking reference: ${l.reference}</p>
+  <p><b>Billed to:</b> ${esc(l.name)}${l.company?" · "+esc(l.company):""}<br>${esc(l.phone)}${l.email?" · "+esc(l.email):""}</p>
+  <table><tr><td>${esc(l.service||"Travel service")}${l.pickup?`<br>${esc(l.pickup)} to ${esc(l.destination||"")}`:""}${l.travel_date?`<br>${esc(l.travel_date)} ${esc(l.travel_time||"")}`:""}${l.vehicle?`<br>Vehicle: ${esc(l.vehicle)} ${esc(l.vehicle_number||"")}`:""}</td><td class="r">${inr(amt)}</td></tr>
+  <tr><td>Advance received</td><td class="r">- ${inr(adv)}</td></tr>
+  <tr><td><b>Balance due</b></td><td class="r"><b>${inr(Math.max(0,amt-adv))}</b></td></tr></table>
+  <p style="margin-top:30px">Thank you for travelling with TRAIVORA.</p>
+  <script>window.print()<\/script></body></html>`);
+  w.document.close();
+};
+
 init();
 </script>
 </body>
