@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>TRAIVORA Admin — Leads Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{--bg:#0a0e13;--panel:#11161e;--panel2:#161d28;--line:#232d3d;--text:#eef1f6;--muted:#93a0b4;--gold:#c9a45c;--gold2:#e3c98a;--green:#3fb97c;--red:#e05d5d;--blue:#5b8def}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1b2536 0,var(--bg) 55%);color:var(--text);min-height:100vh}
+  a{color:inherit} button,input,select,textarea{font:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 18px}
+  .brand{letter-spacing:.35em;font-weight:700;font-size:18px}.brand span{color:var(--gold)}
+  .sub{color:var(--muted);font-size:12px;letter-spacing:.18em;text-transform:uppercase;margin-top:4px}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer}
+  .btn:hover{border-color:var(--gold)} .btn.gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#14100a;border:none;font-weight:700}
+  .btn.small{padding:6px 10px;font-size:13px;border-radius:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .login{max-width:420px;margin:8vh auto}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  input,select,textarea{width:100%;background:#0d1219;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+  .msg{margin-top:14px;font-size:14px;color:var(--gold2);min-height:20px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0 16px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .stat b{font-size:28px;display:block}.stat span{color:var(--muted);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+  .toolbar{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;margin-bottom:14px}
+  .lead{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;cursor:pointer}
+  .lead:hover{border-color:#33415a}
+  .lead-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+  .ref{color:var(--gold2);font-weight:700;letter-spacing:.06em}
+  .name{font-size:18px;font-weight:650;margin-top:2px}
+  .meta{color:var(--muted);font-size:14px;margin-top:6px;line-height:1.55}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--muted)}
+  .pill.new{color:#0d1219;background:var(--gold2);border:none;font-weight:700}
+  .pill.contacted{color:var(--blue);border-color:var(--blue)} .pill.quoted{color:var(--gold2);border-color:var(--gold)}
+  .pill.confirmed,.pill.completed{color:var(--green);border-color:var(--green)} .pill.lost,.pill.spam{color:var(--red);border-color:var(--red)}
+  .actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .actions a{text-decoration:none}
+  .empty{text-align:center;color:var(--muted);padding:48px 16px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;max-width:640px;width:calc(100% - 32px);padding:22px}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:16px 0;font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0;word-break:break-word}
+  .hidden{display:none!important}
+  @media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.toolbar{grid-template-columns:1fr 1fr}.kv{grid-template-columns:110px 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><div class="brand">TRAI<span>VORA</span></div><div class="sub">Admin Dashboard</div></div>
+    <div class="row" style="flex:none">
+      <button class="btn hidden" id="refreshBtn">Refresh</button>
+      <button class="btn hidden" id="logoutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <section id="loginView" class="card login">
+    <h2 style="margin:0 0 4px">Admin sign in</h2>
+    <div style="color:var(--muted);font-size:14px">Only the TRAIVORA admin account can open this dashboard.</div>
+    <label>Email</label>
+    <input id="email" type="email" autocomplete="username" value="quantamyam@gmail.com">
+    <label>Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Your admin password">
+    <div class="row" style="margin-top:18px">
+      <button class="btn gold" id="loginBtn">Sign in</button>
+      <button class="btn" id="magicBtn">Email me a sign-in link</button>
+    </div>
+    <div class="msg" id="loginMsg"></div>
+  </section>
+
+  <main id="appView" class="hidden">
+    <div class="stats">
+      <div class="stat"><b id="stTotal">0</b><span>Total leads</span></div>
+      <div class="stat"><b id="stNew">0</b><span>New</span></div>
+      <div class="stat"><b id="stToday">0</b><span>Today</span></div>
+      <div class="stat"><b id="stCorp">0</b><span>Corporate</span></div>
+    </div>
+    <div class="toolbar">
+      <input id="search" placeholder="Search name, phone, reference, pickup...">
+      <select id="statusFilter">
+        <option value="">All statuses</option><option>new</option><option>contacted</option><option>quoted</option>
+        <option>confirmed</option><option>completed</option><option>lost</option><option>spam</option>
+      </select>
+      <select id="typeFilter">
+        <option value="">All types</option><option value="ride">Ride</option><option value="corporate">Corporate</option>
+      </select>
+      <button class="btn" id="exportBtn">Export CSV</button>
+    </div>
+    <div id="leads"></div>
+  </main>
+</div>
+
+<dialog id="detail">
+  <div class="lead-top"><div><div class="ref" id="dRef"></div><div class="name" id="dName"></div></div>
+  <button class="btn small" onclick="document.getElementById('detail').close()">Close</button></div>
+  <dl class="kv" id="dBody"></dl>
+  <label>Status</label>
+  <select id="dStatus"><option>new</option><option>contacted</option><option>quoted</option><option>confirmed</option><option>completed</option><option>lost</option><option>spam</option></select>
+  <label>Internal notes</label>
+  <textarea id="dNotes" rows="3" placeholder="Quote given, driver assigned, follow-up..."></textarea>
+  <div class="actions">
+    <a class="btn small" id="dCall">Call</a>
+    <a class="btn small" id="dWhats" target="_blank" rel="noopener">WhatsApp</a>
+    <button class="btn gold small" id="dSave">Save changes</button>
+  </div>
+  <div class="msg" id="dMsg"></div>
+</dialog>
+
+<script>
+const SUPABASE_URL = "https://gdsqdpheypykquiyfkjm.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_KRqoQttlGeZsbzrZ_TlNfw_WsfCs0E-";
+const ADMIN_EMAIL = "quantamyam@gmail.com";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const $ = id => document.getElementById(id);
+const demo = new URLSearchParams(location.search).has("demo");
+let leads = [], current = null;
+
+const DEMO = [
+ {id:"1",reference:"TRV-2026-0001",type:"ride",service:"Airport Transfer",name:"Demo Customer",phone:"+919999999999",email:"demo@example.com",pickup:"IGI Airport T3",destination:"Sector 62, Noida",travel_date:"2026-12-26",travel_time:"10:30",passengers:2,vehicle:"Sedan",status:"new",created_at:new Date().toISOString(),message:"Flight lands at 10 AM."},
+ {id:"2",reference:"TRV-2026-0002",type:"corporate",service:"Employee Transport",name:"Demo Manager",phone:"+918888888888",company:"Demo Technologies",headcount:"40 employees",locations:"Gurugram to Noida",status:"quoted",created_at:new Date().toISOString(),message:"Monthly contract enquiry."}
+];
+
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function fmtDate(s){if(!s)return"";const d=new Date(s);return d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}
+
+async function init(){
+  if(demo){showApp();leads=DEMO;render();return}
+  const {data:{session}} = await sb.auth.getSession();
+  if(session && session.user.email===ADMIN_EMAIL){showApp();loadLeads();subscribe()}
+  sb.auth.onAuthStateChange((_e,session)=>{
+    if(session && session.user.email===ADMIN_EMAIL){showApp();loadLeads();subscribe()}
+  });
+}
+function showApp(){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("refreshBtn").classList.remove("hidden");$("logoutBtn").classList.remove("hidden")}
+
+$("loginBtn").onclick = async ()=>{
+  $("loginMsg").textContent="Signing in...";
+  const {data,error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  if(error){$("loginMsg").textContent=error.message;return}
+  if(data.user.email!==ADMIN_EMAIL){await sb.auth.signOut();$("loginMsg").textContent="This account is not the TRAIVORA admin.";return}
+  showApp();loadLeads();subscribe();
+};
+$("magicBtn").onclick = async ()=>{
+  const email=$("email").value.trim();
+  if(email!==ADMIN_EMAIL){$("loginMsg").textContent="Use the admin email address.";return}
+  const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.href.split("#")[0],shouldCreateUser:true}});
+  $("loginMsg").textContent=error?error.message:"Sign-in link sent. Check your email inbox.";
+};
+$("logoutBtn").onclick=async()=>{await sb.auth.signOut();location.reload()};
+$("refreshBtn").onclick=()=>loadLeads();
+
+async function loadLeads(){
+  const {data,error}=await sb.from("leads").select("*").order("created_at",{ascending:false}).limit(500);
+  if(error){$("leads").innerHTML=`<div class="card empty">${esc(error.message)}</div>`;return}
+  leads=data||[];render();
+}
+let subscribed=false;
+function subscribe(){
+  if(subscribed)return;subscribed=true;
+  sb.channel("leads-live").on("postgres_changes",{event:"*",schema:"public",table:"leads"},()=>loadLeads()).subscribe();
+}
+
+function render(){
+  const today=new Date().toDateString();
+  $("stTotal").textContent=leads.length;
+  $("stNew").textContent=leads.filter(l=>l.status==="new").length;
+  $("stToday").textContent=leads.filter(l=>new Date(l.created_at).toDateString()===today).length;
+  $("stCorp").textContent=leads.filter(l=>l.type==="corporate").length;
+  const q=$("search").value.toLowerCase(),st=$("statusFilter").value,tp=$("typeFilter").value;
+  const list=leads.filter(l=>(!st||l.status===st)&&(!tp||l.type===tp)&&(!q||JSON.stringify(l).toLowerCase().includes(q)));
+  if(!list.length){$("leads").innerHTML=`<div class="card empty">No leads yet.<br>New website enquiries will appear here instantly.</div>`;return}
+  $("leads").innerHTML=list.map(l=>`
+   <article class="lead" onclick="openLead('${l.id}')">
+    <div class="lead-top"><div><span class="ref">${esc(l.reference)}</span> <span class="pill">${esc(l.type)}</span>
+      <div class="name">${esc(l.name)}${l.company?` · ${esc(l.company)}`:""}</div></div>
+      <span class="pill ${esc(l.status)}">${esc(l.status)}</span></div>
+    <div class="meta">${esc(l.service||"")}${l.pickup?` · ${esc(l.pickup)} → ${esc(l.destination||"")}`:""}${l.travel_date?` · ${esc(l.travel_date)} ${esc(l.travel_time||"")}`:""}<br>
+    ${esc(l.phone)} · ${fmtDate(l.created_at)}</div>
+    <div class="actions" onclick="event.stopPropagation()">
+      <a class="btn small" href="tel:${esc(l.phone)}">Call</a>
+      <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/${esc(String(l.phone).replace(/\D/g,""))}?text=${encodeURIComponent("Hello "+l.name+", this is TRAIVORA regarding your enquiry "+l.reference+".")}">WhatsApp</a>
+    </div>
+   </article>`).join("");
+}
+["search","statusFilter","typeFilter"].forEach(id=>$(id).addEventListener("input",render));
+
+window.openLead=id=>{
+  current=leads.find(l=>l.id===id);if(!current)return;
+  $("dRef").textContent=current.reference;$("dName").textContent=current.name;
+  const rows=[["Type",current.type],["Service",current.service],["Phone",current.phone],["Email",current.email],
+   ["Company",current.company],["Designation",current.designation],["Pickup",current.pickup],["Destination",current.destination],
+   ["Travel date",current.travel_date],["Travel time",current.travel_time],["Passengers",current.passengers],
+   ["Vehicle",current.vehicle],["Headcount",current.headcount],["Locations",current.locations],
+   ["Message",current.message],["Source page",current.source_page],["Received",fmtDate(current.created_at)]];
+  $("dBody").innerHTML=rows.filter(r=>r[1]).map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("");
+  $("dStatus").value=current.status;$("dNotes").value=current.internal_notes||"";$("dMsg").textContent="";
+  $("dCall").href="tel:"+current.phone;
+  $("dWhats").href=`https://wa.me/${String(current.phone).replace(/\D/g,"")}?text=${encodeURIComponent("Hello "+current.name+", this is TRAIVORA regarding your enquiry "+current.reference+".")}`;
+  $("detail").showModal();
+};
+$("dSave").onclick=async()=>{
+  if(demo){$("dMsg").textContent="Demo mode: changes are not saved.";return}
+  const {error}=await sb.from("leads").update({status:$("dStatus").value,internal_notes:$("dNotes").value}).eq("id",current.id);
+  $("dMsg").textContent=error?error.message:"Saved.";
+  if(!error)loadLeads();
+};
+$("exportBtn").onclick=()=>{
+  const cols=["reference","type","service","name","phone","email","company","pickup","destination","travel_date","travel_time","passengers","vehicle","status","created_at"];
+  const csv=[cols.join(",")].concat(leads.map(l=>cols.map(c=>`"${String(l[c]??"").replace(/"/g,'""')}"`).join(","))).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="traivora-leads.csv";a.click();
+};
+init();
+</script>
+</body>
+</html>
