@@ -134,7 +134,8 @@ Deno.serve(async (req: Request) => {
   if (secretKeysRaw) {
     try { secretKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* fall through */ }
   }
-  secretKey = secretKey ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  // Prefer legacy service_role JWT for supabase-js compatibility; fall back to secret key.
+  secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? secretKey;
   if (!secretKey) {
     console.error("No Supabase secret key available in function environment");
     return json({ error: "Could not save your request. Please try again or contact us directly." }, 500, origin);
