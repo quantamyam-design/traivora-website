@@ -129,9 +129,19 @@ Deno.serve(async (req: Request) => {
     source_page: clean(payload.sourcePage, 300),
   };
 
+  const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+  let secretKey: string | undefined;
+  if (secretKeysRaw) {
+    try { secretKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* fall through */ }
+  }
+  secretKey = secretKey ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!secretKey) {
+    console.error("No Supabase secret key available in function environment");
+    return json({ error: "Could not save your request. Please try again or contact us directly." }, 500, origin);
+  }
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    secretKey,
     { auth: { persistSession: false } },
   );
 
@@ -142,7 +152,7 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (error) {
-    console.error("lead insert failed", error.message);
+    console.error("lead insert failed", error.code, error.message, error.details, error.hint);
     return json({ error: "Could not save your enquiry. Please call or WhatsApp us." }, 500, origin);
   }
 
