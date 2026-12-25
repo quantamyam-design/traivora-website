@@ -76,3 +76,10 @@ create policy "admins can update leads"
 -- deletes only from the Supabase dashboard by the project owner.
 
 comment on table public.leads is 'TRAIVORA website enquiries (ride + corporate). Inserted only by submit-lead Edge Function.';
+
+-- Table privileges (RLS policies above still control row access).
+-- service_role bypasses RLS but still needs table grants when the table
+-- was created via SQL Editor.
+grant select, insert, update on public.leads to service_role;
+grant select, update on public.leads to authenticated;
+grant usage, select on sequence public.lead_reference_seq to service_role;
